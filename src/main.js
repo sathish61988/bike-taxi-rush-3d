@@ -1,7 +1,7 @@
-// Bike Taxi Rush 3D — Main Game Loop, Pickup/Drop-Off, Near-Miss, Garage & HUD
+// Bike Taxi Rush 3D — Golden Hour, 3 Mission Types, Rival Chase SUV, Ramps, Wheelies & HUD Sync
 import { sdk } from './sdk.js';
 import { SoundEngine } from './audio.js';
-import { buildCity, ROAD_CENTERS } from './city.js';
+import { buildCity, createTrafficMesh, ROAD_CENTERS, WORLD_LIMIT } from './city.js';
 import { PlayerBike, BIKE_CATALOG } from './bike.js';
 
 const STORAGE_KEY = 'bike_taxi_rush_3d_save_v1';
@@ -22,22 +22,25 @@ class BikeTaxiGame {
     this.popupLayer = document.getElementById('popup-layer');
 
     this.sound = new SoundEngine();
-    this.state = 'start'; // 'start' | 'playing' | 'paused' | 'garage'
+    this.state = 'start';
     this.previousState = 'start';
 
-    // Save data
     this.save = this.loadSave();
 
-    // Shift state
     this.shiftCash = 0;
     this.tripsCompleted = 0;
-    this.nearMissStreak = 0;
+    this.comboMult = 1;
     this.bestStreak = 0;
     this.streakTimer = 0;
-    this.firstRideDone = false;
+    this.wheelieRewardTimer = 0;
+    this.slowMoTimer = 0;
 
     // Mission state: 'pickup' | 'dropoff'
     this.missionPhase = 'pickup';
+    this.missionType = 'standard'; // 'standard' | 'stunt' | 'chase'
+    this.stuntGoal = { ramps: 1, nearMisses: 2, doneRamps: 0, doneMisses: 0 };
+    this.chaseLost = false;
+
     this.pickupSpot = null;
     this.dropoffSpot = null;
     this.liveFare = 0;
@@ -45,7 +48,6 @@ class BikeTaxiGame {
     this.etaLeft = 45;
     this.lastBikePos = { x: 0, z: 0 };
 
-    // Input state
     this.input = {
       up: false,
       down: false,
@@ -53,6 +55,7 @@ class BikeTaxiGame {
       right: false,
       handbrake: false,
       boost: false,
+      wheelie: false,
     };
 
     this._initThree();
@@ -60,6 +63,7 @@ class BikeTaxiGame {
     this.bike = new PlayerBike(this.scene);
     this._applyEquippedBike();
     this._buildMissionMarkers();
+    this._buildChaseSUV();
     this._bindEvents();
     this._spawnNextPickup();
 
@@ -107,26 +111,27 @@ class BikeTaxiGame {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.08;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xbfe3fb);
-    this.scene.fog = new THREE.FogExp2(0xc9e6fa, 0.0036);
+    this.scene.background = new THREE.Color(0xf97316);
+    this.scene.fog = new THREE.FogExp2(0xfb923c, 0.0026);
 
     this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 480);
 
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x475569, 0.9);
+    // Golden Hour Sunset Lighting
+    const hemi = new THREE.HemisphereLight(0xfde68a, 0x334155, 0.85);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfffbeb, 1.05);
-    sun.position.set(90, 145, 75);
+    const sun = new THREE.DirectionalLight(0xffedd5, 1.2);
+    sun.position.set(-115, 68, -75);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 2048;
     sun.shadow.mapSize.height = 2048;
     sun.shadow.bias = -0.0005;
     sun.shadow.camera.near = 20;
-    sun.shadow.camera.far = 360;
-    const d = 175;
+    sun.shadow.camera.far = 390;
+    const d = 185;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
@@ -135,26 +140,23 @@ class BikeTaxiGame {
   }
 
   _buildMissionMarkers() {
-    // Glowing Yellow Pickup Ring
     this.pickupRing = new THREE.Mesh(
       new THREE.RingGeometry(3.2, 4.2, 32),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
     );
     this.pickupRing.rotation.x = -Math.PI / 2;
     this.pickupRing.position.y = 0.08;
     this.scene.add(this.pickupRing);
 
-    // Glowing Green Drop-off Ring
     this.dropoffRing = new THREE.Mesh(
       new THREE.RingGeometry(3.4, 4.5, 32),
-      new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
     );
     this.dropoffRing.rotation.x = -Math.PI / 2;
     this.dropoffRing.position.y = 0.08;
     this.dropoffRing.visible = false;
     this.scene.add(this.dropoffRing);
 
-    // Waiting Passenger Mesh on Sidewalk with waving arm & floating TAXI! badge
     this.passengerGroup = new THREE.Group();
     const pBody = new THREE.Mesh(
       new THREE.BoxGeometry(0.55, 0.85, 0.35),
@@ -177,7 +179,6 @@ class BikeTaxiGame {
     this.wavingArm.position.set(0.38, 1.45, 0);
     this.passengerGroup.add(this.wavingArm);
 
-    // Floating "TAXI!" sprite
     const badgeCanvas = document.createElement('canvas');
     badgeCanvas.width = 160;
     badgeCanvas.height = 64;
@@ -193,20 +194,19 @@ class BikeTaxiGame {
     bctx.fillText('TAXI!', 80, 33);
 
     const badgeTex = new THREE.CanvasTexture(badgeCanvas);
-    const badgeMat = new THREE.SpriteMaterial({ map: badgeTex, transparent: true });
-    const badgeSprite = new THREE.Sprite(badgeMat);
+    const badgeSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: badgeTex, transparent: true }));
     badgeSprite.scale.set(2.8, 1.1, 1);
     badgeSprite.position.set(0, 2.65, 0);
     this.passengerGroup.add(badgeSprite);
     this.scene.add(this.passengerGroup);
 
-    // 3D Overhead Directional Chevron (clean emissive glow, no muddy backing)
+    // Clean emissive 3D overhead chevron
     this.navArrow = new THREE.Group();
     this.navArrowMat = new THREE.MeshPhongMaterial({
       color: 0xfacc15,
       emissive: 0xfacc15,
-      emissiveIntensity: 0.65,
-      shininess: 80,
+      emissiveIntensity: 0.7,
+      shininess: 90,
     });
     const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.72), this.navArrowMat);
     wingL.position.set(-0.22, 0, 0);
@@ -216,6 +216,20 @@ class BikeTaxiGame {
     wingR.rotation.y = -0.58;
     this.navArrow.add(wingL, wingR);
     this.scene.add(this.navArrow);
+  }
+
+  _buildChaseSUV() {
+    const { group } = createTrafficMesh('suv', this.city.contactShadowTex);
+    this.chaseSUV = {
+      active: false,
+      mesh: group,
+      x: 0,
+      z: 0,
+      heading: 0,
+      speed: 26,
+    };
+    group.visible = false;
+    this.scene.add(group);
   }
 
   _bindEvents() {
@@ -234,6 +248,7 @@ class BikeTaxiGame {
       if (k === 'd' || e.key === 'ArrowRight') this.input.right = true;
       if (e.code === 'Space') this.input.handbrake = true;
       if (e.key === 'Shift') this.input.boost = true;
+      if (k === 'e') this.input.wheelie = true;
 
       if (k === 'h' && this.state === 'playing') this.sound.playHorn();
       if (k === 'c' && this.state === 'playing') this.bike.toggleCamera();
@@ -257,9 +272,9 @@ class BikeTaxiGame {
       if (k === 'd' || e.key === 'ArrowRight') this.input.right = false;
       if (e.code === 'Space') this.input.handbrake = false;
       if (e.key === 'Shift') this.input.boost = false;
+      if (k === 'e') this.input.wheelie = false;
     });
 
-    // Touch buttons
     const bindTouch = (id, key) => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -272,14 +287,21 @@ class BikeTaxiGame {
         e.preventDefault();
         this.input[key] = false;
       }, { passive: false });
+      el.addEventListener('mousedown', () => {
+        this.sound.unlock();
+        this.input[key] = true;
+      });
+      el.addEventListener('mouseup', () => {
+        this.input[key] = false;
+      });
     };
     bindTouch('t-left', 'left');
     bindTouch('t-right', 'right');
     bindTouch('t-gas', 'up');
     bindTouch('t-brake', 'down');
     bindTouch('t-nitro', 'boost');
+    bindTouch('btn-wheelie', 'wheelie');
 
-    // UI Buttons
     document.getElementById('btn-start').addEventListener('click', () => {
       this.sound.unlock();
       this._startShift();
@@ -364,7 +386,7 @@ class BikeTaxiGame {
       () => {
         this.shiftCash = 0;
         this.tripsCompleted = 0;
-        this.nearMissStreak = 0;
+        this.comboMult = 1;
         this.bike.reset();
         this._spawnNextPickup();
         this.state = 'playing';
@@ -479,11 +501,33 @@ class BikeTaxiGame {
     });
   }
 
+  _syncBannerText() {
+    const ht = document.getElementById('howto-text');
+    if (!ht) return;
+    if (this.missionPhase === 'pickup') {
+      ht.innerHTML = `<strong>FOR HIRE:</strong> Ride to the glowing <span class="hl-yellow">YELLOW PICKUP ZONE</span> at <strong>${this.pickupSpot.label}</strong>!`;
+      return;
+    }
+    if (this.missionType === 'stunt') {
+      const r = `${this.stuntGoal.doneRamps}/${this.stuntGoal.ramps}`;
+      const m = `${this.stuntGoal.doneMisses}/${this.stuntGoal.nearMisses}`;
+      ht.innerHTML = `<strong>STUNT CHALLENGE (3x TIP):</strong> Hit <strong>${r} Ramp Jump</strong> &amp; <strong>${m} Near Misses</strong> before drop-off!`;
+    } else if (this.missionType === 'chase') {
+      ht.innerHTML = this.chaseLost
+        ? `<strong>TAIL LOST!</strong> Clean getaway! Deliver passenger to <span class="hl-cyan">${this.dropoffSpot.label}</span>!`
+        : `<strong>RIVAL CHASE!</strong> A black SUV is pursuing you—slip down <span class="hl-cyan">BIKE ALLEYS</span> or hit a ramp to lose it!`;
+    } else {
+      ht.innerHTML = `<strong>PASSENGER ON BOARD:</strong> Deliver to <span class="hl-cyan">${this.dropoffSpot.label}</span>! Pull <strong>Wheelies [E]</strong> &amp; hit <strong>Ramps</strong> for bonus cash!`;
+    }
+  }
+
   _spawnNextPickup() {
     const spots = this.city.taxiSpots;
     this.pickupSpot = spots[Math.floor(Math.random() * spots.length)];
     this.missionPhase = 'pickup';
     this.liveFare = 0;
+    this.chaseSUV.active = false;
+    this.chaseSUV.mesh.visible = false;
 
     this.pickupRing.position.set(this.pickupSpot.x, 0.08, this.pickupSpot.z);
     this.pickupRing.visible = true;
@@ -494,16 +538,38 @@ class BikeTaxiGame {
 
     this.navArrowMat.color.setHex(0xfacc15);
     this.navArrowMat.emissive.setHex(0xfacc15);
+    this._syncBannerText();
   }
 
   _startDropoff() {
     const spots = this.city.taxiSpots.filter((s) => s.label !== this.pickupSpot.label);
     this.dropoffSpot = spots[Math.floor(Math.random() * spots.length)];
     this.missionPhase = 'dropoff';
-    this.liveFare = 15;
+    this.liveFare = 18;
+
+    // Cycle through 3 mission types for variety (2nd trip = Stunt, 3rd = Chase, etc.)
+    const roll = this.tripsCompleted % 3;
+    this.missionType = roll === 1 ? 'stunt' : roll === 2 ? 'chase' : 'standard';
+    this.stuntGoal = { ramps: 1, nearMisses: 2, doneRamps: 0, doneMisses: 0 };
+    this.chaseLost = false;
+
+    if (this.missionType === 'chase') {
+      const sinH = Math.sin(this.bike.heading);
+      const cosH = Math.cos(this.bike.heading);
+      this.chaseSUV.x = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, this.bike.x - sinH * 24));
+      this.chaseSUV.z = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, this.bike.z - cosH * 24));
+      this.chaseSUV.heading = this.bike.heading;
+      this.chaseSUV.active = true;
+      this.chaseSUV.mesh.visible = true;
+      this._spawnPopup('⚠ RIVAL CHASE SUV!', '#f43f5e');
+    } else if (this.missionType === 'stunt') {
+      this._spawnPopup('★ STUNT CHALLENGE: 3x TIP!', '#facc15');
+    } else {
+      this._spawnPopup(`TO ${this.dropoffSpot.label.toUpperCase()}!`, '#4ade80');
+    }
 
     const dist = Math.hypot(this.dropoffSpot.x - this.bike.x, this.dropoffSpot.z - this.bike.z);
-    this.etaMax = Math.max(24, Math.round(dist / 5.2) + 12);
+    this.etaMax = Math.max(28, Math.round(dist / 5.0) + 14);
     this.etaLeft = this.etaMax;
 
     this.pickupRing.visible = false;
@@ -515,15 +581,7 @@ class BikeTaxiGame {
     this.navArrowMat.color.setHex(0x22c55e);
     this.navArrowMat.emissive.setHex(0x22c55e);
     this.sound.playPickup();
-    this._spawnPopup(`TO ${this.dropoffSpot.label.toUpperCase()}!`, '#4ade80');
-
-    if (!this.firstRideDone) {
-      this.firstRideDone = true;
-      const ht = document.getElementById('howto-text');
-      if (ht) {
-        ht.innerHTML = '<strong>PASSENGER ON BOARD!</strong> Follow the <span class="hl-cyan">GREEN ARROW</span> to the drop-off zone before ETA hits zero!';
-      }
-    }
+    this._syncBannerText();
   }
 
   _completeDropoff() {
@@ -531,7 +589,20 @@ class BikeTaxiGame {
     const speedBonus = this.etaLeft > 0 ? Math.round(this.etaLeft * 1.4) : 0;
     const inSurge = this._isInSurgeZone();
     const surgeMult = inSurge ? 2 : 1;
-    const total = Math.round((this.liveFare + speedBonus) * this.bike.spec.fareMult * surgeMult);
+
+    let missionBonus = 1;
+    if (
+      this.missionType === 'stunt' &&
+      this.stuntGoal.doneRamps >= this.stuntGoal.ramps &&
+      this.stuntGoal.doneMisses >= this.stuntGoal.nearMisses
+    ) {
+      missionBonus = 3;
+    }
+
+    let total = Math.round((this.liveFare + speedBonus) * this.bike.spec.fareMult * surgeMult * missionBonus);
+    if (this.missionType === 'chase' && this.chaseLost) {
+      total += 90;
+    }
 
     this.shiftCash += total;
     this.save.bank += total;
@@ -540,6 +611,8 @@ class BikeTaxiGame {
     this.writeSave();
 
     this.bike.setPassenger(false);
+    this.chaseSUV.active = false;
+    this.chaseSUV.mesh.visible = false;
     this.sound.playDropoff();
     this._spawnPopup(`+$${total} DELIVERED!`, '#4ade80');
 
@@ -576,34 +649,110 @@ class BikeTaxiGame {
     setTimeout(() => el.remove(), 1250);
   }
 
+  _bumpCombo(amount = 1) {
+    this.comboMult = Math.min(5, this.comboMult + amount);
+    this.bestStreak = Math.max(this.bestStreak, this.comboMult);
+    this.streakTimer = 4.5;
+  }
+
   _checkNearMisses() {
     const speedKmh = Math.abs(this.bike.speed) * 3.1;
-    if (speedKmh < 42) return;
+    if (speedKmh < 40) return;
 
     for (const v of this.city.trafficVehicles) {
       if (v.nearMissCooldown > 0) continue;
       const dist = Math.hypot(this.bike.x - v.x, this.bike.z - v.z);
-      const outer = v.radius + 3.0;
+      const outer = v.radius + 3.1;
       const inner = v.halfW + 0.85;
       if (dist < outer && dist > inner) {
         v.nearMissCooldown = 2.0;
-        this.nearMissStreak += 1;
-        this.bestStreak = Math.max(this.bestStreak, this.nearMissStreak);
-        this.streakTimer = 4.0;
+        this._bumpCombo(1);
 
-        const reward = 15 * Math.min(this.nearMissStreak, 4);
+        const reward = 15 * this.comboMult;
         this.shiftCash += reward;
         this.save.bank += reward;
         this.save.lifetimeCash += reward;
-        this.bike.nitro = Math.min(100, this.bike.nitro + 14);
+        this.bike.nitro = Math.min(100, this.bike.nitro + 16);
+        this.bike.spawnSparks(8, 0x38bdf8);
         this.bike.triggerShake(0.14, 0.14);
-        this.sound.playNearMiss(this.nearMissStreak);
+        this.sound.playNearMiss(this.comboMult);
 
-        const label = this.nearMissStreak > 1
-          ? `NEAR MISS! ${this.nearMissStreak}x +$${reward}`
+        if (this.missionPhase === 'dropoff' && this.missionType === 'stunt') {
+          this.stuntGoal.doneMisses = Math.min(this.stuntGoal.nearMisses, this.stuntGoal.doneMisses + 1);
+          this._syncBannerText();
+        }
+
+        const label = this.comboMult > 1
+          ? `NEAR MISS! ${this.comboMult}x +$${reward}`
           : `NEAR MISS! +$${reward}`;
         this._spawnPopup(label, '#38bdf8');
       }
+    }
+  }
+
+  _checkCollectibles() {
+    for (const c of this.city.collectibles) {
+      if (!c.active) continue;
+      const dist = Math.hypot(this.bike.x - c.x, this.bike.z - c.z);
+      const dy = Math.abs(this.bike.y + 1.0 - c.y);
+      if (dist < 2.2 && dy < 2.5) {
+        c.active = false;
+        c.mesh.visible = false;
+        c.respawnTimer = 14;
+        if (c.type === 'cash') {
+          const cash = 25 * this.comboMult;
+          this.shiftCash += cash;
+          this.save.bank += cash;
+          this.save.lifetimeCash += cash;
+          this.sound.playPickup();
+          this._spawnPopup(`CASH RING +$${cash}!`, '#facc15');
+        } else {
+          this.bike.nitro = Math.min(100, this.bike.nitro + 35);
+          this.sound.playNearMiss(2);
+          this._spawnPopup('⚡ +35% NITRO ORB!', '#38bdf8');
+        }
+      }
+    }
+  }
+
+  _updateChaseSUV(dt) {
+    if (!this.chaseSUV.active || this.chaseLost) return;
+    const suv = this.chaseSUV;
+
+    // Check if player is inside a narrow Bike-Only Alley (SUV cannot enter!)
+    const inAlley = this.city.alleyRects.some(
+      (a) => this.bike.x >= a.x && this.bike.x <= a.x + a.w && this.bike.z >= a.z && this.bike.z <= a.z + a.d
+    );
+
+    const dx = this.bike.x - suv.x;
+    const dz = this.bike.z - suv.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist > 75 || (inAlley && dist > 38)) {
+      this.chaseLost = true;
+      suv.mesh.visible = false;
+      this.sound.playUnlock();
+      this._spawnPopup('TAIL LOST! +$90 ESCAPE!', '#4ade80');
+      this._syncBannerText();
+      return;
+    }
+
+    const targetAngle = Math.atan2(dx, dz);
+    suv.heading = targetAngle;
+    const spd = inAlley ? 8 : 25.5;
+    suv.x += Math.sin(suv.heading) * spd * dt;
+    suv.z += Math.cos(suv.heading) * spd * dt;
+    suv.mesh.position.set(suv.x, 0, suv.z);
+    suv.mesh.rotation.y = suv.heading;
+
+    if (dist < 2.2 && this.bike.y < 1.5) {
+      this.bike.triggerShake(0.38, 0.25);
+      this.sound.playCrash();
+      this.liveFare = Math.max(10, this.liveFare - 8);
+      // Push SUV back slightly on bump
+      suv.x -= Math.sin(suv.heading) * 6;
+      suv.z -= Math.cos(suv.heading) * 6;
+      this._spawnPopup('SUV BUMP! -$8 FARE', '#f43f5e');
     }
   }
 
@@ -627,7 +776,11 @@ class BikeTaxiGame {
       etaEl.textContent = activeTarget.district;
       etaBar.style.width = '100%';
     } else {
-      phaseEl.textContent = 'DROP OFF';
+      phaseEl.textContent = this.missionType === 'stunt'
+        ? 'STUNT RIDE'
+        : this.missionType === 'chase'
+        ? 'ESCAPE CHASE'
+        : 'DROP OFF';
       phaseEl.classList.add('dropoff');
       etaEl.textContent = `ETA ${Math.max(0, Math.ceil(this.etaLeft))}s`;
       etaBar.style.width = `${Math.max(0, Math.min(100, (this.etaLeft / this.etaMax) * 100))}%`;
@@ -637,7 +790,7 @@ class BikeTaxiGame {
 
     const statusEl = document.getElementById('meter-status');
     if (this.missionPhase === 'dropoff') {
-      statusEl.textContent = 'ON TRIP';
+      statusEl.textContent = this.comboMult > 1 ? `ON TRIP (${this.comboMult}x)` : 'ON TRIP';
       statusEl.className = 'meter-status on-trip';
     } else {
       statusEl.textContent = 'FOR HIRE';
@@ -672,23 +825,19 @@ class BikeTaxiGame {
     const px = this.bike.x;
     const pz = this.bike.z;
 
-    // Roads
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 8;
     ROAD_CENTERS.forEach((r) => {
-      // N-S
       ctx.beginPath();
       ctx.moveTo((r - px) * scale, (-170 - pz) * scale);
       ctx.lineTo((r - px) * scale, (170 - pz) * scale);
       ctx.stroke();
-      // E-W
       ctx.beginPath();
       ctx.moveTo((-170 - px) * scale, (r - pz) * scale);
       ctx.lineTo((170 - px) * scale, (r - pz) * scale);
       ctx.stroke();
     });
 
-    // Bike-Only Shortcut Alleys (cyan)
     ctx.strokeStyle = '#22d3ee';
     ctx.lineWidth = 3;
     ctx.setLineDash([4, 3]);
@@ -709,7 +858,6 @@ class BikeTaxiGame {
     });
     ctx.setLineDash([]);
 
-    // 2x Surge Zones
     ctx.fillStyle = 'rgba(244, 63, 94, 0.35)';
     this.city.surgeZones.forEach((z) => {
       ctx.beginPath();
@@ -717,7 +865,13 @@ class BikeTaxiGame {
       ctx.fill();
     });
 
-    // Target Pin
+    if (this.chaseSUV.active && !this.chaseLost) {
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc((this.chaseSUV.x - px) * scale, (this.chaseSUV.z - pz) * scale, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     const target = this.missionPhase === 'pickup' ? this.pickupSpot : this.dropoffSpot;
     ctx.fillStyle = this.missionPhase === 'pickup' ? '#facc15' : '#22c55e';
     ctx.beginPath();
@@ -726,7 +880,6 @@ class BikeTaxiGame {
 
     ctx.restore();
 
-    // Player triangle at center
     ctx.fillStyle = '#38bdf8';
     ctx.beginPath();
     ctx.moveTo(cx, cy - 7);
@@ -737,36 +890,68 @@ class BikeTaxiGame {
   }
 
   _loop(now) {
-    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    const rawDt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
+
+    if (this.slowMoTimer > 0) this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDt);
+    const dt = this.slowMoTimer > 0 ? rawDt * 0.55 : rawDt;
     this.elapsed += dt;
 
     if (this.state === 'playing') {
       this.city.update(dt, this.elapsed);
 
-      this.bike.update(
-        dt,
-        this.input,
-        this.city.buildingColliders,
-        this.city.trafficVehicles,
-        () => this.sound.playCrash()
-      );
+      this.bike.update(dt, this.input, this.city, {
+        onCollision: () => this.sound.playCrash(),
+        onRampLaunch: () => {
+          this.slowMoTimer = 0.42;
+          this.sound.playNearMiss(3);
+          if (this.missionPhase === 'dropoff' && this.missionType === 'stunt') {
+            this.stuntGoal.doneRamps = Math.min(this.stuntGoal.ramps, this.stuntGoal.doneRamps + 1);
+            this._syncBannerText();
+          }
+        },
+        onLand: (airtime) => {
+          const bonus = Math.round(45 + airtime * 20) * this.comboMult;
+          this.shiftCash += bonus;
+          this.save.bank += bonus;
+          this.save.lifetimeCash += bonus;
+          this._bumpCombo(1);
+          this.sound.playPickup();
+          this._spawnPopup(`AIRTIME STUNT! +$${bonus}`, '#facc15');
+        },
+      });
 
       if (this.bike.isBraking) {
         this.sound.playBrakeScreech();
       }
 
+      if (this.bike.isWheelie) {
+        this.wheelieRewardTimer += dt;
+        if (this.wheelieRewardTimer >= 0.9) {
+          this.wheelieRewardTimer = 0;
+          this._bumpCombo(1);
+          const wBonus = 15 * this.comboMult;
+          this.shiftCash += wBonus;
+          this.save.bank += wBonus;
+          this.save.lifetimeCash += wBonus;
+          this.sound.playNearMiss(this.comboMult);
+          this._spawnPopup(`WHEELIE ${this.comboMult}x! +$${wBonus}`, '#facc15');
+        }
+      } else {
+        this.wheelieRewardTimer = 0;
+      }
+
       const speedRatio = Math.abs(this.bike.speed) / this.bike.spec.topSpeed;
       this.sound.updateEngine(speedRatio, this.bike.isBoosting, true);
 
-      // Near-miss streak decay
       if (this.streakTimer > 0) {
         this.streakTimer -= dt;
-        if (this.streakTimer <= 0) this.nearMissStreak = 0;
+        if (this.streakTimer <= 0) this.comboMult = 1;
       }
       this._checkNearMisses();
+      this._checkCollectibles();
+      this._updateChaseSUV(dt);
 
-      // Mission logic
       if (this.missionPhase === 'pickup') {
         this.wavingArm.rotation.z = Math.sin(this.elapsed * 9) * 0.65;
         const pulse = 1 + Math.sin(this.elapsed * 5) * 0.08;
@@ -793,9 +978,8 @@ class BikeTaxiGame {
       this.lastBikePos.x = this.bike.x;
       this.lastBikePos.z = this.bike.z;
 
-      // Overhead 3D Nav Arrow
       const target = this.missionPhase === 'pickup' ? this.pickupSpot : this.dropoffSpot;
-      this.navArrow.position.set(this.bike.x, 2.95 + Math.sin(this.elapsed * 5) * 0.12, this.bike.z);
+      this.navArrow.position.set(this.bike.x, this.bike.y + 3.0 + Math.sin(this.elapsed * 5) * 0.14, this.bike.z);
       this.navArrow.rotation.y = Math.atan2(target.x - this.bike.x, target.z - this.bike.z);
 
       this._updateHUD();
@@ -804,7 +988,7 @@ class BikeTaxiGame {
       this.sound.updateEngine(0, false, false);
     }
 
-    this.bike.updateCamera(this.camera, dt);
+    this.bike.updateCamera(this.camera, rawDt);
     this.renderer.render(this.scene, this.camera);
     requestAnimationFrame((t) => this._loop(t));
   }
