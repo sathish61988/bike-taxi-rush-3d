@@ -1,0 +1,611 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0f172a;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  color: #f8fafc;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hidden {
+  display: none !important;
+}
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hud-panel {
+  background: rgba(15, 23, 42, 0.86);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 12px 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* Top-Left Mission Tracker */
+.mission-panel {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  min-width: 220px;
+}
+
+.panel-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #facc15;
+}
+
+.panel-label.dropoff {
+  color: #4ade80;
+}
+
+.mission-title {
+  font-size: 18px;
+  font-weight: 800;
+  margin: 2px 0;
+}
+
+.mission-meta {
+  font-size: 13px;
+  color: #cbd5e1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.eta-bar-wrap {
+  margin-top: 8px;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.eta-bar {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #22c55e, #facc15);
+  transition: width 0.15s linear;
+}
+
+/* Top-Center How To Play Banner */
+.howto-banner {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 480px;
+  pointer-events: auto;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.hl-yellow { color: #facc15; font-weight: 700; }
+.hl-cyan { color: #22d3ee; font-weight: 700; }
+
+.howto-close {
+  background: rgba(255, 255, 255, 0.12);
+  border: none;
+  color: #fff;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.howto-close:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* Top-Right Digital Taxi Meter */
+.meter-panel {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  min-width: 225px;
+  text-align: right;
+}
+
+.meter-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.meter-status {
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 6px;
+  letter-spacing: 0.06em;
+}
+
+.meter-status.for-hire {
+  background: #facc15;
+  color: #0f172a;
+}
+
+.meter-status.on-trip {
+  background: #22c55e;
+  color: #052e16;
+}
+
+.driver-rank {
+  font-size: 12px;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.meter-fare {
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 32px;
+  font-weight: 900;
+  color: #4ade80;
+  margin: 4px 0;
+  text-shadow: 0 0 10px rgba(74, 222, 128, 0.35);
+}
+
+.meter-stats {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.surge-pill {
+  margin-top: 6px;
+  background: linear-gradient(90deg, #f43f5e, #f59e0b);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  text-align: center;
+  padding: 3px 8px;
+  border-radius: 6px;
+  animation: pulse 1s infinite alternate;
+}
+
+@keyframes pulse {
+  from { opacity: 0.82; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1.02); }
+}
+
+/* Bottom-Left Minimap */
+.minimap-wrap {
+  position: absolute;
+  bottom: 18px;
+  left: 18px;
+  width: 156px;
+  height: 156px;
+  border-radius: 50%;
+  border: 3px solid rgba(56, 189, 248, 0.65);
+  background: #0f172a;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+#minimap {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.minimap-label {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+/* Bottom-Right Speedometer & Controls */
+.bottom-right-hud {
+  position: absolute;
+  bottom: 18px;
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.controls-row {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.hud-btn {
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+
+.hud-btn:hover {
+  background: #1e293b;
+  transform: translateY(-1px);
+}
+
+.hud-btn.muted {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.speedo-panel {
+  background: rgba(15, 23, 42, 0.9);
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  pointer-events: auto;
+}
+
+.speedo-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.speed-val {
+  font-family: 'Consolas', monospace;
+  font-size: 36px;
+  font-weight: 900;
+  color: #f8fafc;
+  min-width: 62px;
+  text-align: right;
+}
+
+.speed-unit {
+  font-size: 11px;
+  font-weight: 800;
+  color: #94a3b8;
+}
+
+.nitro-wrap {
+  width: 110px;
+}
+
+.nitro-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: #38bdf8;
+  margin-bottom: 4px;
+}
+
+.nitro-bar-bg {
+  height: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.nitro-bar {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #0ea5e9, #22d3ee);
+}
+
+.nitro-refill-btn {
+  background: #f59e0b;
+  color: #0f172a;
+  border: none;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.nitro-refill-btn:hover {
+  background: #fbbf24;
+}
+
+/* Floating Popups */
+#popup-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.float-popup {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  transform: translate(-50%, -50%);
+  font-size: 26px;
+  font-weight: 900;
+  text-shadow: 0 3px 12px rgba(0, 0, 0, 0.75);
+  animation: floatUp 1.25s ease-out forwards;
+  white-space: nowrap;
+}
+
+@keyframes floatUp {
+  0% { opacity: 0; transform: translate(-50%, -20%) scale(0.8); }
+  18% { opacity: 1; transform: translate(-50%, -55%) scale(1.08); }
+  100% { opacity: 0; transform: translate(-50%, -135%) scale(1); }
+}
+
+/* Touch Controls */
+.touch-controls {
+  display: none;
+  position: absolute;
+  bottom: 190px;
+  left: 18px;
+  right: 18px;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .touch-controls {
+    display: flex;
+  }
+}
+
+.touch-left, .touch-right {
+  display: flex;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.touch-btn {
+  width: 62px;
+  height: 62px;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.touch-gas { background: rgba(34, 197, 94, 0.72); font-size: 13px; }
+.touch-brake { background: rgba(239, 68, 68, 0.72); font-size: 12px; }
+.touch-nitro { background: rgba(14, 165, 233, 0.78); }
+
+/* Modals */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 20px;
+}
+
+.modal-card {
+  background: #1e293b;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-radius: 20px;
+  padding: 28px;
+  max-width: 540px;
+  width: 100%;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  text-align: center;
+}
+
+.badge-pill {
+  display: inline-block;
+  background: #facc15;
+  color: #0f172a;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 4px 12px;
+  border-radius: 99px;
+  letter-spacing: 0.08em;
+  margin-bottom: 10px;
+}
+
+.modal-card h1 {
+  font-size: 36px;
+  font-weight: 900;
+  margin-bottom: 10px;
+}
+
+.modal-card h1 .accent {
+  color: #facc15;
+}
+
+.subtitle {
+  color: #cbd5e1;
+  font-size: 14px;
+  line-height: 1.5;
+  margin-bottom: 20px;
+}
+
+.controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 24px;
+  text-align: left;
+}
+
+.controls-grid > div {
+  background: rgba(15, 23, 42, 0.65);
+  padding: 10px 12px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.controls-grid strong { color: #38bdf8; }
+.controls-grid span { color: #cbd5e1; }
+
+.modal-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+
+.modal-actions.vertical {
+  flex-direction: column;
+}
+
+.primary-btn, .secondary-btn, .reward-btn {
+  border: none;
+  border-radius: 12px;
+  padding: 13px 22px;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 0.12s, filter 0.12s;
+}
+
+.primary-btn {
+  background: #facc15;
+  color: #0f172a;
+}
+
+.secondary-btn {
+  background: #334155;
+  color: #f8fafc;
+}
+
+.reward-btn {
+  background: linear-gradient(90deg, #f59e0b, #ec4899);
+  color: #fff;
+}
+
+.primary-btn:hover, .secondary-btn:hover, .reward-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+
+/* Garage */
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.bank-badge {
+  background: #0f172a;
+  padding: 6px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  color: #4ade80;
+}
+
+.bike-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+  text-align: left;
+}
+
+.bike-item {
+  background: #0f172a;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.bike-item.equipped {
+  border-color: #facc15;
+}
+
+.bike-info h3 {
+  font-size: 16px;
+  margin-bottom: 3px;
+}
+
+.bike-info p {
+  font-size: 12px;
+  color: #94a3b8;
+  margin-bottom: 6px;
+}
+
+.bike-stats {
+  display: flex;
+  gap: 12px;
+  font-size: 11px;
+  color: #38bdf8;
+  font-weight: 700;
+}
+
+.bike-action-btn {
+  border: none;
+  border-radius: 8px;
+  padding: 9px 14px;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bike-action-btn.equip { background: #38bdf8; color: #0f172a; }
+.bike-action-btn.equipped { background: #22c55e; color: #052e16; }
+.bike-action-btn.buy { background: #facc15; color: #0f172a; }
+.bike-action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.shift-summary {
+  background: #0f172a;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 16px 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shift-summary > div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+}
+
+.shift-summary strong {
+  color: #4ade80;
+}

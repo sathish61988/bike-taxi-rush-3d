@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bike Taxi Rush 3D</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+  <script src="vendor/three.min.js"></script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Floating 2D Popups (Near Miss, Fare Delivered, Surge) -->
+  <div id="popup-layer"></div>
+
+  <!-- HUD Overlay -->
+  <div id="hud" class="hidden">
+    <!-- Top-Left: Mission Tracker -->
+    <div class="hud-panel mission-panel">
+      <div class="panel-label" id="mission-phase">NEXT PICKUP</div>
+      <div class="mission-title" id="mission-target">Central Plaza</div>
+      <div class="mission-meta">
+        <span id="mission-dist">120m</span>
+        <span class="dot">•</span>
+        <span id="mission-eta">ETA --s</span>
+      </div>
+      <div class="eta-bar-wrap">
+        <div class="eta-bar" id="eta-bar"></div>
+      </div>
+    </div>
+
+    <!-- Top-Center: Dismissible How To Play Banner -->
+    <div class="howto-banner" id="howto-banner">
+      <div class="howto-text" id="howto-text">
+        <strong>HOW TO PLAY:</strong> Drive (WASD/Arrows) into the <span class="hl-yellow">YELLOW</span> ring to pick up a passenger, weave through traffic for <strong>Near-Miss</strong> cash, and use <span class="hl-cyan">BIKE ALLEYS</span> to beat the ETA!
+      </div>
+      <button class="howto-close" id="howto-close" title="Dismiss">✕</button>
+    </div>
+
+    <!-- Top-Right: Digital Taxi Meter -->
+    <div class="hud-panel meter-panel">
+      <div class="meter-top">
+        <span class="meter-status for-hire" id="meter-status">FOR HIRE</span>
+        <span class="driver-rank" id="driver-rank">Rookie Rider</span>
+      </div>
+      <div class="meter-fare" id="meter-fare">$0</div>
+      <div class="meter-stats">
+        <span>Shift: <strong id="shift-cash">$0</strong></span>
+        <span>Bank: <strong id="bank-cash">$0</strong></span>
+      </div>
+      <div class="surge-pill hidden" id="surge-pill">2x SURGE ACTIVE</div>
+    </div>
+
+    <!-- Bottom-Left: Rotating Circular Minimap -->
+    <div class="minimap-wrap">
+      <canvas id="minimap" width="152" height="152"></canvas>
+      <div class="minimap-label">RADAR</div>
+    </div>
+
+    <!-- Bottom-Right: Speedometer, Nitro & Controls -->
+    <div class="bottom-right-hud">
+      <div class="controls-row">
+        <button class="hud-btn" id="btn-garage" title="Bike Garage (G)">GARAGE</button>
+        <button class="hud-btn" id="btn-camera" title="Camera View (C)">CAM</button>
+        <button class="hud-btn" id="btn-horn" title="Horn (H)">HORN</button>
+        <button class="hud-btn" id="btn-mute" title="Mute Audio (M)">SFX</button>
+        <button class="hud-btn" id="btn-pause" title="Pause (Esc)">PAUSE</button>
+      </div>
+      <div class="speedo-panel">
+        <div class="speedo-readout">
+          <span class="speed-val" id="speed-val">0</span>
+          <span class="speed-unit">KM/H</span>
+        </div>
+        <div class="nitro-wrap">
+          <div class="nitro-label">NITRO [SHIFT]</div>
+          <div class="nitro-bar-bg">
+            <div class="nitro-bar" id="nitro-bar"></div>
+          </div>
+        </div>
+        <button class="nitro-refill-btn" id="btn-ad-nitro" title="Watch Ad for Instant Nitro">⚡ REFILL</button>
+      </div>
+    </div>
+
+    <!-- Mobile Touch Pedals -->
+    <div class="touch-controls" id="touch-controls">
+      <div class="touch-left">
+        <button class="touch-btn" id="t-left">◀</button>
+        <button class="touch-btn" id="t-right">▶</button>
+      </div>
+      <div class="touch-right">
+        <button class="touch-btn touch-nitro" id="t-nitro">⚡</button>
+        <button class="touch-btn touch-brake" id="t-brake">BRAKE</button>
+        <button class="touch-btn touch-gas" id="t-gas">GAS</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Screen -->
+  <div id="start-screen" class="modal-backdrop">
+    <div class="modal-card start-card">
+      <div class="badge-pill">3D ARCADE BIKE TAXI</div>
+      <h1>BIKE TAXI <span class="accent">RUSH 3D</span></h1>
+      <p class="subtitle">Weave through city traffic, slip down bike-only shortcut alleys, and deliver passengers before the clock runs out!</p>
+      <div class="controls-grid">
+        <div><strong>WASD / Arrows</strong><span>Drive &amp; Lean</span></div>
+        <div><strong>Shift</strong><span>Nitro Boost</span></div>
+        <div><strong>Space</strong><span>Handbrake Drift</span></div>
+        <div><strong>H / C</strong><span>Horn / Camera</span></div>
+      </div>
+      <div class="modal-actions">
+        <button class="primary-btn" id="btn-start">START SHIFT</button>
+        <button class="secondary-btn" id="btn-open-garage-start">BIKE GARAGE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Garage Modal -->
+  <div id="garage-modal" class="modal-backdrop hidden">
+    <div class="modal-card garage-card">
+      <div class="modal-header">
+        <h2>BIKE GARAGE</h2>
+        <div class="bank-badge">Bank: <strong id="garage-bank">$0</strong></div>
+      </div>
+      <div class="bike-list" id="bike-list"></div>
+      <div class="modal-actions">
+        <button class="secondary-btn" id="btn-close-garage">BACK TO CITY</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause / Shift Summary Modal -->
+  <div id="pause-modal" class="modal-backdrop hidden">
+    <div class="modal-card pause-card">
+      <h2 id="pause-title">SHIFT PAUSED</h2>
+      <div class="shift-summary">
+        <div><span>Shift Earnings</span><strong id="summary-shift">$0</strong></div>
+        <div><span>Trips Completed</span><strong id="summary-trips">0</strong></div>
+        <div><span>Best Near-Miss Streak</span><strong id="summary-streak">0x</strong></div>
+      </div>
+      <div class="modal-actions vertical">
+        <button class="primary-btn" id="btn-resume">RESUME SHIFT</button>
+        <button class="reward-btn" id="btn-ad-double">2x SHIFT CASH (REWARDED AD)</button>
+        <button class="secondary-btn" id="btn-new-shift">END &amp; START NEW SHIFT</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
