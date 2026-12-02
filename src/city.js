@@ -109,12 +109,65 @@ function getDistrict(bx, bz) {
   return 'riverside';
 }
 
+function createSkyDome(scene) {
+  const tex = makeCanvasTexture(32, 256, (ctx, w, h) => {
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0.0, '#0284c7');   // Deep zenith blue
+    grad.addColorStop(0.45, '#7dd3fc');  // Crisp mid sky
+    grad.addColorStop(0.75, '#bae6fd');  // Soft horizon sky
+    grad.addColorStop(0.92, '#fde68a');  // Warm sunlit haze
+    grad.addColorStop(1.0, '#fed7aa');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  });
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+
+  const skyGeo = new THREE.SphereGeometry(380, 24, 16);
+  const skyMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false, fog: false });
+  const sky = new THREE.Mesh(skyGeo, skyMat);
+  scene.add(sky);
+
+  // Soft low-poly clouds
+  const clouds = [];
+  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, fog: false });
+  for (let i = 0; i < 16; i++) {
+    const cg = new THREE.Group();
+    const puffs = 3 + (i % 3);
+    for (let p = 0; p < puffs; p++) {
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(6 + (p % 2) * 3, 0), cloudMat);
+      puff.position.set((p - 1) * 6.5, (p % 2) * 1.8, (p % 3 - 1) * 2.5);
+      puff.scale.set(1.3, 0.72, 1.0);
+      cg.add(puff);
+    }
+    const angle = (i / 16) * Math.PI * 2;
+    const dist = 120 + (i % 4) * 38;
+    cg.position.set(Math.cos(angle) * dist, 74 + (i % 3) * 12, Math.sin(angle) * dist);
+    scene.add(cg);
+    clouds.push({ group: cg, speed: 1.4 + (i % 4) * 0.4 });
+  }
+  return clouds;
+}
+
+function createContactShadowTexture() {
+  return makeCanvasTexture(64, 64, (ctx, w, h) => {
+    const grad = ctx.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);
+    grad.addColorStop(0, 'rgba(15, 23, 42, 0.58)');
+    grad.addColorStop(0.65, 'rgba(15, 23, 42, 0.25)');
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  });
+}
+
 export function buildCity(scene) {
   const buildingColliders = [];
   const alleyRects = [];
   const taxiSpots = [];
   const surgeZones = [];
   const animatedProps = [];
+  const clouds = createSkyDome(scene);
+  const contactShadowTex = createContactShadowTexture();
 
   // Ground base
   const groundGeo = new THREE.PlaneGeometry(520, 520);
@@ -219,11 +272,15 @@ export function buildCity(scene) {
     riverside: new THREE.MeshLambertMaterial({ color: 0x334155 }),
   };
 
-  const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
-  const parkMat = new THREE.MeshLambertMaterial({ color: 0x22c55e });
+  const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0xa8b3c2 });
+  const curbMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+  const parkMat = new THREE.MeshLambertMaterial({ color: 0x4d7c4f });
+  const plazaMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
   const alleyMat = new THREE.MeshLambertMaterial({ map: createAlleyTexture() });
   const bollardMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
   const bollardStripeMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+  const benchWoodMat = new THREE.MeshLambertMaterial({ color: 0x92400e });
+  const planterMat = new THREE.MeshLambertMaterial({ color: 0x78716c });
 
   // Blocks with Bike-Only Shortcut Alleys
   // Alleys run through selected blocks (e.g. (-90, 0), (0, -90), (0, 90), (90, 0))
@@ -316,22 +373,58 @@ export function buildCity(scene) {
     scene.add(group);
   };
 
+  const addBench = (x, z, rotY = 0) => {
+    const g = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 0.65), benchWoodMat);
+    seat.position.y = 0.48;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 0.12), benchWoodMat);
+    back.position.set(0, 0.75, -0.26);
+    const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.48, 0.55), curbMat);
+    leg1.position.set(-0.9, 0.24, 0);
+    const leg2 = leg1.clone();
+    leg2.position.x = 0.9;
+    g.add(seat, back, leg1, leg2);
+    g.position.set(x, 0.28, z);
+    g.rotation.y = rotY;
+    scene.add(g);
+  };
+
+  const addPlanter = (x, z) => {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.65, 1.8), planterMat);
+    box.position.set(x, 0.6, z);
+    box.castShadow = true;
+    scene.add(box);
+    const shrub = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.85, 0),
+      new THREE.MeshLambertMaterial({ color: 0x3f6212 })
+    );
+    shrub.position.set(x, 1.15, z);
+    scene.add(shrub);
+  };
+
   BLOCK_CENTERS.forEach((bx) => {
     BLOCK_CENTERS.forEach((bz) => {
       const district = getDistrict(bx, bz);
       const alleyDir = alleyBlocks.get(`${bx},${bz}`);
 
-      // Sidewalk base (74x74)
-      const sw = new THREE.Mesh(new THREE.BoxGeometry(74, 0.28, 74), sidewalkMat);
-      sw.position.set(bx, 0.12, bz);
+      // Raised sidewalk curb + paved slab (74x74)
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(74.6, 0.2, 74.6), curbMat);
+      curb.position.set(bx, 0.08, bz);
+      curb.receiveShadow = true;
+      scene.add(curb);
+
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(73.6, 0.22, 73.6), sidewalkMat);
+      sw.position.set(bx, 0.18, bz);
       sw.receiveShadow = true;
       scene.add(sw);
 
-      // Corner streetlamps & trees
+      // Corner streetlamps, trees & planters
       addStreetLight(bx - 35, bz - 35, Math.PI * 0.25);
       addStreetLight(bx + 35, bz + 35, -Math.PI * 0.75);
       addTree(bx - 34, bz + 34);
       addTree(bx + 34, bz - 34);
+      addPlanter(bx - 33.5, bz - 28);
+      addPlanter(bx + 33.5, bz + 28);
 
       if (alleyDir === 'NS') {
         // North-South Bike-Only Shortcut Alley at x = bx
@@ -379,15 +472,25 @@ export function buildCity(scene) {
       } else {
         // Regular 4-building block or Riverside park
         if (bx === 90 && bz === 90) {
-          // Riverside Park plaza
+          // Riverside Park plaza with muted turf, stone plaza & benches
           const park = new THREE.Mesh(new THREE.BoxGeometry(62, 0.34, 62), parkMat);
           park.position.set(bx, 0.14, bz);
+          park.receiveShadow = true;
           scene.add(park);
-          addTree(bx - 16, bz - 16);
-          addTree(bx + 16, bz - 16);
-          addTree(bx - 16, bz + 16);
-          addTree(bx + 16, bz + 16);
-          addBuilding(bx, bz, 16, 16, 10, 'riverside');
+
+          const plaza = new THREE.Mesh(new THREE.BoxGeometry(28, 0.38, 28), plazaMat);
+          plaza.position.set(bx, 0.16, bz);
+          plaza.receiveShadow = true;
+          scene.add(plaza);
+
+          addTree(bx - 20, bz - 20);
+          addTree(bx + 20, bz - 20);
+          addTree(bx - 20, bz + 20);
+          addTree(bx + 20, bz + 20);
+          addBench(bx - 9, bz, Math.PI / 2);
+          addBench(bx + 9, bz, -Math.PI / 2);
+          addBench(bx, bz - 9, 0);
+          addBuilding(bx, bz, 12, 12, 9, 'riverside');
         } else {
           const baseH = district === 'downtown' ? 34 : district === 'tech' ? 25 : district === 'riverside' ? 20 : 14;
           addBuilding(bx - 17, bz - 17, 28, 28, baseH + Math.random() * 14, district);
@@ -450,7 +553,7 @@ export function buildCity(scene) {
   });
 
   // AI Traffic Vehicles (12 vehicles across 4 types)
-  const trafficVehicles = spawnTraffic(scene);
+  const trafficVehicles = spawnTraffic(scene, contactShadowTex);
 
   return {
     buildingColliders,
@@ -463,12 +566,16 @@ export function buildCity(scene) {
         const s = 1 + Math.sin(elapsed * 3.5 + i) * 0.07;
         p.ring.scale.set(s, s, 1);
       });
+      clouds.forEach((c) => {
+        c.group.position.x += c.speed * dt;
+        if (c.group.position.x > 240) c.group.position.x = -240;
+      });
       updateTraffic(trafficVehicles, dt);
     },
   };
 }
 
-function createTrafficMesh(type) {
+function createTrafficMesh(type, contactShadowTex) {
   const group = new THREE.Group();
   const colors = {
     sedan: [0x3b82f6, 0xef4444, 0x10b981, 0xf59e0b, 0x8b5cf6],
@@ -479,8 +586,10 @@ function createTrafficMesh(type) {
   const palette = colors[type] || colors.sedan;
   const bodyColor = palette[Math.floor(Math.random() * palette.length)];
   const bodyMat = new THREE.MeshLambertMaterial({ color: bodyColor });
-  const cabinMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  const glassMat = new THREE.MeshPhongMaterial({ color: 0x0f172a, shininess: 90, specular: 0x38bdf8 });
+  const bumperMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
   const wheelMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+  const hubMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
   const headMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
@@ -490,86 +599,126 @@ function createTrafficMesh(type) {
   if (type === 'bus') {
     w = 2.5;
     l = 7.6;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, 2.6, l), bodyMat);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, 2.5, l), bodyMat);
     body.position.y = 1.65;
     body.castShadow = true;
     group.add(body);
 
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.7, l * 0.86), cabinMat);
-    stripe.position.y = 2.15;
-    group.add(stripe);
+    // Front & side tinted windows
+    const frontWin = new THREE.Mesh(new THREE.BoxGeometry(w - 0.3, 0.95, 0.1), glassMat);
+    frontWin.position.set(0, 2.15, l / 2 + 0.02);
+    group.add(frontWin);
+
+    const sideWin = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.85, l * 0.84), glassMat);
+    sideWin.position.set(0, 2.15, -0.1);
+    group.add(sideWin);
   } else if (type === 'van') {
     w = 2.2;
     l = 5.0;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, 2.0, l), bodyMat);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, 1.9, l), bodyMat);
     body.position.y = 1.35;
     body.castShadow = true;
     group.add(body);
 
-    const windshield = new THREE.Mesh(new THREE.BoxGeometry(w - 0.2, 0.7, 0.2), cabinMat);
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(w - 0.25, 0.72, 0.12), glassMat);
     windshield.position.set(0, 1.75, l / 2 + 0.02);
     group.add(windshield);
+
+    const sideCab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.65, 1.2), glassMat);
+    sideCab.position.set(0, 1.75, l * 0.25);
+    group.add(sideCab);
   } else if (type === 'tuktuk') {
     w = 1.5;
     l = 2.8;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, 1.45, l), bodyMat);
-    body.position.y = 1.05;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, 1.1, l), bodyMat);
+    body.position.y = 0.88;
     body.castShadow = true;
     group.add(body);
 
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.25, l * 0.85), cabinMat);
-    canopy.position.set(0, 1.85, -0.1);
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.25, l * 0.86), bumperMat);
+    canopy.position.set(0, 1.9, -0.1);
     group.add(canopy);
+
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(w - 0.24, 0.58, 0.08), glassMat);
+    windshield.position.set(0, 1.5, l / 2 - 0.15);
+    group.add(windshield);
   } else {
     // Sedan
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(w, 0.85, l), bodyMat);
-    chassis.position.y = 0.75;
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(w, 0.78, l), bodyMat);
+    chassis.position.y = 0.74;
     chassis.castShadow = true;
     group.add(chassis);
 
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(w - 0.35, 0.72, l * 0.52), cabinMat);
-    cabin.position.set(0, 1.45, -0.15);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(w - 0.34, 0.68, l * 0.52), bodyMat);
+    cabin.position.set(0, 1.42, -0.15);
+    cabin.castShadow = true;
     group.add(cabin);
+
+    const glassBand = new THREE.Mesh(new THREE.BoxGeometry(w - 0.28, 0.5, l * 0.46), glassMat);
+    glassBand.position.set(0, 1.42, -0.15);
+    group.add(glassBand);
   }
+
+  // Front & rear bumpers
+  const fBump = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.24, 0.18), bumperMat);
+  fBump.position.set(0, 0.46, l / 2 + 0.04);
+  const rBump = fBump.clone();
+  rBump.position.z = -l / 2 - 0.04;
+  group.add(fBump, rBump);
 
   // Headlights & Taillights
   const hl1 = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.22, 0.1), headMat);
-  hl1.position.set(-w * 0.32, 0.72, l / 2 + 0.03);
+  hl1.position.set(-w * 0.32, 0.72, l / 2 + 0.04);
   const hl2 = hl1.clone();
   hl2.position.x = w * 0.32;
   group.add(hl1, hl2);
 
   const tl1 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.1), tailMat);
-  tl1.position.set(-w * 0.32, 0.75, -l / 2 - 0.03);
+  tl1.position.set(-w * 0.32, 0.75, -l / 2 - 0.04);
   const tl2 = tl1.clone();
   tl2.position.x = w * 0.32;
   group.add(tl1, tl2);
 
-  // Wheels
-  const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 10);
+  // Wheels + wheel wells
+  const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.3, 12);
   wheelGeo.rotateZ(Math.PI / 2);
+  const hubGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.32, 8);
+  hubGeo.rotateZ(Math.PI / 2);
   const wz = l * 0.32;
   const wx = w * 0.48;
   [
-    [-wx, 0.38, wz],
-    [wx, 0.38, wz],
-    [-wx, 0.38, -wz],
-    [wx, 0.38, -wz],
+    [-wx, 0.4, wz],
+    [wx, 0.4, wz],
+    [-wx, 0.4, -wz],
+    [wx, 0.4, -wz],
   ].forEach(([x, y, z]) => {
     const wh = new THREE.Mesh(wheelGeo, wheelMat);
     wh.position.set(x, y, z);
-    group.add(wh);
+    const hub = new THREE.Mesh(hubGeo, hubMat);
+    hub.position.set(x, y, z);
+    group.add(wh, hub);
   });
+
+  // Ground contact shadow plane
+  if (contactShadowTex) {
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(w + 0.85, l + 1.0),
+      new THREE.MeshBasicMaterial({ map: contactShadowTex, transparent: true, depthWrite: false })
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = 0.035;
+    group.add(shadowPlane);
+  }
 
   return { group, halfW: w / 2, halfL: l / 2 };
 }
 
-function spawnTraffic(scene) {
+function spawnTraffic(scene, contactShadowTex) {
   const types = ['sedan', 'van', 'bus', 'tuktuk', 'sedan', 'sedan', 'van', 'tuktuk', 'sedan', 'bus', 'sedan', 'van'];
   const vehicles = [];
 
   types.forEach((type, idx) => {
-    const { group, halfW, halfL } = createTrafficMesh(type);
+    const { group, halfW, halfL } = createTrafficMesh(type, contactShadowTex);
     const axis = idx % 2 === 0 ? 'NS' : 'EW';
     const roadCoord = ROAD_CENTERS[idx % ROAD_CENTERS.length];
     const dir = idx % 4 < 2 ? 1 : -1;

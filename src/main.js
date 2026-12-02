@@ -106,21 +106,24 @@ class BikeTaxiGame {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x7dd3fc);
-    this.scene.fog = new THREE.Fog(0x7dd3fc, 110, 290);
+    this.scene.background = new THREE.Color(0xbfe3fb);
+    this.scene.fog = new THREE.FogExp2(0xc9e6fa, 0.0036);
 
-    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 420);
+    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 480);
 
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.85);
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x475569, 0.9);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfffbeb, 0.95);
-    sun.position.set(90, 140, 70);
+    const sun = new THREE.DirectionalLight(0xfffbeb, 1.05);
+    sun.position.set(90, 145, 75);
     sun.castShadow = true;
-    sun.shadow.mapSize.width = 1024;
-    sun.shadow.mapSize.height = 1024;
+    sun.shadow.mapSize.width = 2048;
+    sun.shadow.mapSize.height = 2048;
+    sun.shadow.bias = -0.0005;
     sun.shadow.camera.near = 20;
     sun.shadow.camera.far = 360;
     const d = 175;
@@ -197,20 +200,21 @@ class BikeTaxiGame {
     this.passengerGroup.add(badgeSprite);
     this.scene.add(this.passengerGroup);
 
-    // 3D Overhead Directional Arrow above the bike
+    // 3D Overhead Directional Chevron (clean emissive glow, no muddy backing)
     this.navArrow = new THREE.Group();
-    const shaft = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.14, 0.9),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-    );
-    shaft.position.z = -0.25;
-    const tip = new THREE.Mesh(
-      new THREE.ConeGeometry(0.36, 0.65, 4),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-    );
-    tip.rotation.x = Math.PI / 2;
-    tip.position.z = 0.45;
-    this.navArrow.add(shaft, tip);
+    this.navArrowMat = new THREE.MeshPhongMaterial({
+      color: 0xfacc15,
+      emissive: 0xfacc15,
+      emissiveIntensity: 0.65,
+      shininess: 80,
+    });
+    const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.72), this.navArrowMat);
+    wingL.position.set(-0.22, 0, 0);
+    wingL.rotation.y = 0.58;
+    const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.72), this.navArrowMat);
+    wingR.position.set(0.22, 0, 0);
+    wingR.rotation.y = -0.58;
+    this.navArrow.add(wingL, wingR);
     this.scene.add(this.navArrow);
   }
 
@@ -488,7 +492,8 @@ class BikeTaxiGame {
     this.passengerGroup.position.set(this.pickupSpot.sideX, 0, this.pickupSpot.sideZ);
     this.passengerGroup.visible = true;
 
-    this.navArrow.children.forEach((m) => m.material.color.setHex(0xfacc15));
+    this.navArrowMat.color.setHex(0xfacc15);
+    this.navArrowMat.emissive.setHex(0xfacc15);
   }
 
   _startDropoff() {
@@ -507,7 +512,8 @@ class BikeTaxiGame {
     this.dropoffRing.visible = true;
     this.bike.setPassenger(true);
 
-    this.navArrow.children.forEach((m) => m.material.color.setHex(0x22c55e));
+    this.navArrowMat.color.setHex(0x22c55e);
+    this.navArrowMat.emissive.setHex(0x22c55e);
     this.sound.playPickup();
     this._spawnPopup(`TO ${this.dropoffSpot.label.toUpperCase()}!`, '#4ade80');
 

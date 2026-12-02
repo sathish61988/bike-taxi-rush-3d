@@ -366,6 +366,50 @@ html, body {
   100% { opacity: 0; transform: translate(-50%, -135%) scale(1); }
 }
 
+/* Bottom-Center Keycap Control Bar */
+.keycap-bar {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+}
+
+.keycap-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #cbd5e1;
+  letter-spacing: 0.04em;
+}
+
+.keycap-item kbd {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-family: 'Consolas', monospace;
+  font-size: 11px;
+  font-weight: 900;
+  color: #facc15;
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+  .keycap-bar {
+    display: none;
+  }
+}
+
 /* Touch Controls */
 .touch-controls {
   display: none;

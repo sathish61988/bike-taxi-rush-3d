@@ -68,9 +68,32 @@ export class PlayerBike {
     this.leanGroup = new THREE.Group();
     this.root.add(this.leanGroup);
 
+    this._buildContactShadow();
     this._buildMesh();
     this._buildParticles();
     this.scene.add(this.root);
+  }
+
+  _buildContactShadow() {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(15, 23, 42, 0.65)');
+    grad.addColorStop(0.6, 'rgba(15, 23, 42, 0.25)');
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+
+    const tex = new THREE.CanvasTexture(c);
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.5, 2.7),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = 0.035;
+    this.root.add(shadowPlane);
   }
 
   _buildMesh() {
@@ -149,6 +172,27 @@ export class PlayerBike {
     exhaust.rotation.x = Math.PI / 2;
     exhaust.position.set(0.26, 0.48, -0.78);
     this.leanGroup.add(exhaust);
+
+    // Nitro Flame Cone + Speed Streaks
+    const flameGeo = new THREE.ConeGeometry(0.16, 0.95, 8);
+    flameGeo.rotateX(-Math.PI / 2);
+    this.flameMesh = new THREE.Mesh(
+      flameGeo,
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 })
+    );
+    this.flameMesh.position.set(0.26, 0.48, -1.55);
+    this.flameMesh.visible = false;
+    this.leanGroup.add(this.flameMesh);
+
+    this.speedLines = new THREE.Group();
+    const streakMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.45 });
+    for (let i = 0; i < 6; i++) {
+      const s = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 2.2), streakMat);
+      s.position.set((i % 2 === 0 ? -1 : 1) * (0.9 + (i % 3) * 0.45), 0.7 + (i % 3) * 0.35, -0.5 - (i % 2) * 0.8);
+      this.speedLines.add(s);
+    }
+    this.speedLines.visible = false;
+    this.leanGroup.add(this.speedLines);
 
     // Driver (helmeted)
     const driver = new THREE.Group();
@@ -373,7 +417,15 @@ export class PlayerBike {
   }
 
   _updateParticles(dt, sinH, cosH) {
+    this.flameMesh.visible = this.isBoosting;
+    this.speedLines.visible = this.isBoosting;
     if (this.isBoosting) {
+      const flicker = 0.85 + Math.random() * 0.45;
+      this.flameMesh.scale.set(1, 1, flicker);
+      this.speedLines.children.forEach((s, idx) => {
+        s.position.z = -0.5 - ((performance.now() * 0.015 + idx * 0.6) % 2.4);
+      });
+
       const p = this.particles[this.particleCursor];
       this.particleCursor = (this.particleCursor + 1) % this.particles.length;
       p.life = 0.32;
